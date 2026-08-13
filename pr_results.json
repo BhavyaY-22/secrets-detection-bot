@@ -1,0 +1,1 @@
+[{"file_path": "C:\\Users\\Bhavya\\secrets-detection-bot\\scanner_test_dir\\sample.txt", "pattern_matches": [{"name": "Generic API Key Style", "description": "Common inline API key assignments like `api_key = ...`", "match": "API_KEY = 'abcd1234efgh5678ijkl'", "span": [0, 32], "line": 1, "diff_line_number": 2}], "entropy_matches": []}]

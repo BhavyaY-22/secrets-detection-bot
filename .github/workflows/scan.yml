@@ -1,0 +1,78 @@
+name: PR Secret Scan
+
+on:
+  pull_request:
+    types: [opened]
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Generate PR diff
+        run: |
+          git fetch origin ${{ github.event.pull_request.base.ref }} --depth=1 || true
+          git diff --unified=0 ${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }} > pr.diff
+          echo "PR diff written to pr.diff"
+
+      - name: Run diff-only secret scan and post findings
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          python - <<'PY'
+          import json, os, sys, subprocess
+          from pathlib import Path
+          from scanner import scan_unified_diff
+
+          diff_text = Path('pr.diff').read_text()
+          results = scan_unified_diff(diff_text)
+          Path('pr_results.json').write_text(json.dumps(results))
+          print(json.dumps(results, indent=2))
+
+          if results:
+              # Post the findings as a PR comment
+            repo = os.environ.get('GITHUB_REPOSITORY')
+            pr = os.environ.get('GITHUB_PR_NUMBER')
+            subprocess.check_call([
+              sys.executable,
+              'github/pr_commentor.py',
+              '--repo', repo,
+              '--pr', str(pr),
+              '--results', 'pr_results.json',
+            ])
+
+            # Attempt auto-remediation: create a branch, redact, push, and open PR
+            # Configure git identity for the commit
+            subprocess.check_call(["git", "config", "user.name", "github-actions[bot]"])
+            subprocess.check_call(["git", "config", "user.email", "github-actions[bot]@users.noreply.github.com"])
+
+            # Run the remediation script which will create a branch and open a PR
+            subprocess.check_call([
+              sys.executable,
+              'github/issue_creator.py',
+              '--results', 'pr_results.json',
+              '--repo', repo,
+              '--base', '${{ github.event.pull_request.base.ref }}',
+            ])
+
+            # fail the job so the PR author must address findings
+            sys.exit(1)
+          else:
+              print('No findings; nothing to post.')
+          PY
