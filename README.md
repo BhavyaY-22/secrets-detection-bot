@@ -1,6 +1,6 @@
 # secrets-detection-bot
 
-A lightweight CI/CD security tool that scans pull requests for hardcoded secrets — combining regex pattern matching with Shannon entropy analysis — and blocks merges when high-confidence findings are detected.
+A lightweight CI/CD security tool that scans pull requests for hardcoded secrets, combining regex pattern matching with Shannon entropy analysis, and blocks merges when high-confidence findings are detected.
 
 Built to mirror a real-world product/application security workflow: detect on PR, report inline, and give a required status check that gates the merge.
 
@@ -17,10 +17,9 @@ This isn't a replacement for mature tools like Gitleaks or TruffleHog — it's a
 - **Pattern-based detection** — regex rules stored in [`scanner/patterns.json`](scanner/patterns.json), loaded and matched via [`scanner/patterns.py`](scanner/patterns.py).
 - **Entropy-based detection** — Shannon entropy scoring in [`scanner/entropy.py`](scanner/entropy.py), with configurable threshold and minimum string length.
 - **Diff-only scanning** — parses unified `git diff` output and scans only added/changed lines ([`scanner/diff_parser.py`](scanner/diff_parser.py), [`scanner/scanner.py`](scanner/scanner.py)).
-- **GitHub Actions integration** — runs on PR open/update and scans only the changed lines: [`.github/workflows/scan.yml`](.github/workflows/scan.yml).
-- **PR comment reporting** — posts findings directly on the pull request via [`github/pr_commentor.py`](github/pr_commentor.py).
-- **Optional auto-remediation** — opens a remediation branch/PR with detected strings redacted for human review, via [`github/issue_creator.py`](github/issue_creator.py). The workflow always fails on detection so a human must review and approve before merge.
-- **Test coverage** — [`tests/test_patterns.py`](tests/test_patterns.py) and [`tests/test_entropy.py`](tests/test_entropy.py) validate detection against known secrets and known false positives (UUIDs, hashes, etc).
+- **GitHub Actions integration** — runs when a PR is opened and scans only the changed lines: [`.github/workflows/scan.yml`](.github/workflows/scan.yml). (Currently triggers on `opened` only — see [Known limitations](#known-limitations) if you want it to also re-scan on new pushes.)
+- **PR comment reporting** — posts findings directly on the pull request via [`github/pr_commentor.py`](github/pr_commentor.py). The workflow always fails on detection so a human must review and address the findings before merge.
+- **Test coverage** — [`tests/test_patterns.py`](tests/test_patterns.py), [`tests/test_entropy.py`](tests/test_entropy.py), and [`tests/test_diff_parser.py`](tests/test_diff_parser.py) validate detection against known secrets, known false positives (UUIDs, hashes, etc), and diff-parsing edge cases.
 
 ## Setup
 
@@ -54,7 +53,7 @@ Run the test suite:
 python -m pytest -q
 ```
 
-Run the quick integration test (creates a sample file, scans a fake diff, previews the PR comment, and performs a local redaction):
+Run the quick integration test (creates a sample file, scans a fake diff, and previews the PR comment):
 
 ```bash
 python scripts/integration_test.py
@@ -63,21 +62,18 @@ python scripts/integration_test.py
 Scan a unified diff file directly and print JSON results:
 
 ```bash
-python -c "
-from pathlib import Path
-from scanner import scan_unified_diff
-print(scan_unified_diff(Path('pr.diff').read_text()))
-"
+python scripts/scan_diff.py pr.diff
 ```
+
+`scripts/scan_diff.py` is a small wrapper around `scanner.scan_unified_diff()` — see the script for the few lines it runs. (A multiline `python -c` here-string works on macOS/Linux but is fragile in PowerShell, so this repo uses a standalone script instead for a command that works the same way everywhere.)
 
 ## CI behavior
 
-On pull request open/update, [`.github/workflows/scan.yml`](.github/workflows/scan.yml):
+On pull request **opened** (see [Known limitations](#known-limitations) below regarding `synchronize`), [`.github/workflows/scan.yml`](.github/workflows/scan.yml):
 
 1. Generates a unified diff for the PR and writes it to `pr.diff`.
 2. Runs the diff-only scanner and writes results to `pr_results.json`.
-3. Posts findings as a PR comment via `github/pr_commentor.py` (requires a `GITHUB_TOKEN` with `pull-requests: write` permission).
-4. Optionally runs `github/issue_creator.py` to open a remediation branch/PR. The workflow job fails on any finding, so the check blocks merge until a human reviews and resolves it.
+3. Posts findings as a PR comment via `github/pr_commentor.py`. PR comments are created through GitHub's Issues API under the hood, so this requires a `GITHUB_TOKEN` with **`issues: write`** permission (not `pull-requests: write`, despite the name). The workflow job fails on any finding, so the check blocks merge until a human reviews and resolves it.
 
 ## Configuration
 
@@ -86,12 +82,6 @@ On pull request open/update, [`.github/workflows/scan.yml`](.github/workflows/sc
 | Regex rules           | [`scanner/patterns.json`](scanner/patterns.json) | —                 |
 | Entropy threshold     | `scanner/entropy.py` → `find_entropy_secrets`    | `min_entropy=4.5` |
 | Minimum string length | `scanner/entropy.py` → `find_entropy_secrets`    | `min_length=16`   |
-
-## Known limitations
-
-- Entropy scoring cannot distinguish plaintext secrets from intentionally encrypted/ciphertext blobs (e.g. SOPS, Ansible Vault) — both look statistically random. Excluding known encrypted file patterns is recommended.
-- Auto-remediation performs literal string replacement, not language-aware editing — review generated PRs carefully before merging.
-- Diff-only scanning means secrets already present in the repo before this tool was added will not be caught by the PR check; a separate scheduled full-repo scan is recommended for that.
 
 ## Project structure
 
@@ -105,12 +95,13 @@ secrets-detection-bot/
 │   ├── diff_parser.py           # unified diff parser
 │   └── scanner.py               # scan orchestration
 ├── github/
-│   ├── pr_commentor.py          # PR comment formatting/posting
-│   └── issue_creator.py         # auto-remediation branch/PR creator
+│   └── pr_commentor.py          # PR comment formatting/posting
 ├── tests/
 │   ├── test_patterns.py
-│   └── test_entropy.py
+│   ├── test_entropy.py
+│   └── test_diff_parser.py
 ├── scripts/
-│   └── integration_test.py
+│   ├── integration_test.py
+│   └── scan_diff.py             # CLI wrapper around scan_unified_diff()
 └── requirements.txt
 ```

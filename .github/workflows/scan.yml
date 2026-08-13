@@ -4,6 +4,9 @@ on:
   pull_request:
     types: [opened]
 
+permissions:
+  issues: write # required for pr_commentor.py
+
 jobs:
   scan:
     runs-on: ubuntu-latest
@@ -55,20 +58,6 @@ jobs:
               '--repo', repo,
               '--pr', str(pr),
               '--results', 'pr_results.json',
-            ])
-
-            # Attempt auto-remediation: create a branch, redact, push, and open PR
-            # Configure git identity for the commit
-            subprocess.check_call(["git", "config", "user.name", "github-actions[bot]"])
-            subprocess.check_call(["git", "config", "user.email", "github-actions[bot]@users.noreply.github.com"])
-
-            # Run the remediation script which will create a branch and open a PR
-            subprocess.check_call([
-              sys.executable,
-              'github/issue_creator.py',
-              '--results', 'pr_results.json',
-              '--repo', repo,
-              '--base', '${{ github.event.pull_request.base.ref }}',
             ])
 
             # fail the job so the PR author must address findings
