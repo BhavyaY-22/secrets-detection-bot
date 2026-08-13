@@ -6,11 +6,11 @@ Built to mirror a real-world product/application security workflow: detect on PR
 
 ## Why this exists
 
-Regex alone only catches secrets with a known, structured format (AWS keys, GitHub tokens, PEM headers). It misses custom or vendor-specific secrets that have no recognizable prefix. Entropy analysis fills that gap by flagging strings that are _statistically_ random-looking, regardless of format — at the cost of more false positives, which this project mitigates with allowlisting and path exclusions.
+Regex alone only catches secrets with a known, structured format (AWS keys, GitHub tokens, PEM headers). It misses custom or vendor-specific secrets that have no recognizable prefix. Entropy analysis fills that gap by flagging strings that are _statistically_ random-looking, regardless of format at the cost of more false positives, which this project mitigates with allowlisting and path exclusions.
 
 Diff-only scanning keeps the check fast and narrowly scoped to what a PR actually introduces, rather than re-flagging pre-existing issues in the repo on every push.
 
-This isn't a replacement for mature tools like Gitleaks or TruffleHog — it's a from-scratch implementation built to demonstrate the underlying detection logic and CI integration end to end.
+This isn't a replacement for mature tools like Gitleaks or TruffleHog, it's a from-scratch implementation built to demonstrate the underlying detection logic and CI integration end to end.
 
 ## Features
 
@@ -65,7 +65,7 @@ Scan a unified diff file directly and print JSON results:
 python scripts/scan_diff.py pr.diff
 ```
 
-`scripts/scan_diff.py` is a small wrapper around `scanner.scan_unified_diff()` — see the script for the few lines it runs. (A multiline `python -c` here-string works on macOS/Linux but is fragile in PowerShell, so this repo uses a standalone script instead for a command that works the same way everywhere.)
+`scripts/scan_diff.py` is a small wrapper around `scanner.scan_unified_diff()` see the script for the few lines it runs. (A multiline `python -c` here-string works on macOS/Linux but is fragile in PowerShell, so this repo uses a standalone script instead for a command that works the same way everywhere.)
 
 ## CI behavior
 
