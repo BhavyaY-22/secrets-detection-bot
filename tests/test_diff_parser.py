@@ -28,4 +28,4 @@ def test_scan_unified_diff_matches_changed_lines():
     file_result = results[0]
     assert file_result["file_path"] == "example.txt"
     assert any(match["name"] == "Generic API Key Style" for match in file_result["pattern_matches"])
-    assert any(match["line"] == "Added API_KEY = 'abcd1234efgh5678ijkl'" for match in file_result["pattern_matches"])
+    assert any(match["match"] == "API_KEY = 'abcd1234efgh5678ijkl'" for match in file_result["pattern_matches"])
